@@ -31,11 +31,11 @@ export const uploadProductImage = async (file: File) => {
 
 export const uploadInvoicePdf = async (file: File, invoiceNo: string): Promise<string> => {
   const safeInvoiceNo = sanitizeFileName(invoiceNo)
-  const filePath = `invoices/${safeInvoiceNo}-${Date.now()}.pdf`
+  const filePath = `invoices/${safeInvoiceNo}.pdf`
 
   const { error: uploadError } = await supabase.storage
     .from(INVOICE_BUCKET)
-    .upload(filePath, file, { upsert: false, contentType: 'application/pdf' })
+    .upload(filePath, file, { upsert: true, contentType: 'application/pdf' })
 
   if (uploadError) {
     if (uploadError.message.includes('Bucket not found') || uploadError.message.includes('not found')) {

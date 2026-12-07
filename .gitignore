@@ -27,3 +27,6 @@ dist-ssr
 *.sw?
 
 .vercel
+invoice-backup/
+.invoice-compress-work/
+processed.json

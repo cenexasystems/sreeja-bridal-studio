@@ -26,7 +26,7 @@ const money = (value: number) => formatCurrency(Number(value || 0)).replace(/\s+
 /** Creates a compact A4 invoice that can be attached as a file to WhatsApp. */
 export function createInvoicePdf(data: InvoicePdfData): Blob {
   const formattedNo = formatInvoiceNo(data.invoiceNo)
-  const doc = new jsPDF({ unit: 'mm', format: 'a4' })
+  const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true })
   const pageWidth = 210
   const left = 16
   const right = 194
@@ -154,7 +154,9 @@ export function createInvoicePdf(data: InvoicePdfData): Blob {
   doc.setFontSize(8)
   doc.setTextColor(primaryColor)
   doc.text('THANK YOU FOR SHOPPING WITH US', pageWidth / 2, y + 8, { align: 'center' })
-  return doc.output('blob')
+  const blob = doc.output('blob')
+  console.info(`Invoice PDF size: ${(blob.size / 1024).toFixed(1)} KB`)
+  return blob
 }
 
 export function invoicePdfFile(data: InvoicePdfData): File {
@@ -170,31 +172,33 @@ export async function invoicePdfFileFromElement(
   await document.fonts?.ready
   const canvas = await html2canvas(element, {
     backgroundColor: '#ffffff',
-    scale: 2,
+    scale: 1.5,
     useCORS: true,
     logging: false,
     windowWidth: element.scrollWidth,
     windowHeight: element.scrollHeight,
   })
 
-  const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' })
+  const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true })
   const pageWidth = 210
   const pageHeight = 297
   const imageHeight = (canvas.height * pageWidth) / canvas.width
-  const image = canvas.toDataURL('image/png')
+  const image = canvas.toDataURL('image/jpeg', 0.75)
 
   if (imageHeight <= pageHeight + 10) {
-    doc.addImage(image, 'PNG', 0, 0, pageWidth, Math.min(pageHeight, imageHeight), undefined, 'FAST')
+    doc.addImage(image, 'JPEG', 0, 0, pageWidth, Math.min(pageHeight, imageHeight), undefined, 'FAST')
   } else {
     let offset = 0
     let page = 0
     while (offset < imageHeight) {
       if (page > 0) doc.addPage()
-      doc.addImage(image, 'PNG', 0, -offset, pageWidth, imageHeight, undefined, 'FAST')
+      doc.addImage(image, 'JPEG', 0, -offset, pageWidth, imageHeight, undefined, 'FAST')
       offset += pageHeight
       page += 1
     }
   }
 
-  return new File([doc.output('blob')], `Invoice-${formattedNo}.pdf`, { type: 'application/pdf' })
+  const blob = doc.output('blob')
+  console.info(`Invoice PDF size: ${(blob.size / 1024).toFixed(1)} KB`)
+  return new File([blob], `Invoice-${formattedNo}.pdf`, { type: 'application/pdf' })
 }
