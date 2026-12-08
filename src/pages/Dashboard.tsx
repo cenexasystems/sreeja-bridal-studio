@@ -3,7 +3,7 @@ import {
   BarChart2, Trash2, Edit2, List, ShoppingCart, LayoutDashboard,
   Box, AlertCircle, ArrowUp, ArrowDown, Power, Download, TrendingUp,
   Package, Search, RefreshCw, ShieldCheck, ShieldOff, Trophy,
-  MessageCircle, ChevronDown, Eye, FileText, Printer, MoreVertical, X,
+  MessageCircle, ChevronDown, ChevronLeft, ChevronRight, Eye, FileText, Printer, MoreVertical, X,
 } from 'lucide-react'
 
 // Custom Malaysian Ringgit icon — replaces the generic dollar-sign icon
@@ -212,6 +212,7 @@ export default function Dashboard() {
   const [productAnalyticsSearch, setProductAnalyticsSearch] = useState('')
   const [datePreset, setDatePreset] = useState<'today' | 'week' | 'month' | 'custom' | ''>('')
   const [searchResults, setSearchResults] = useState<DashboardOrder[]>([])
+  const [historyPage, setHistoryPage] = useState(0)
   const [searchLoading, setSearchLoading] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
@@ -314,7 +315,7 @@ export default function Dashboard() {
       invoice_pdf_url: '',
     }
     setOrders(current => [completed, ...current.filter(order => order.id !== completed.id)])
-    setSearchResults(current => [completed, ...current.filter(order => order.id !== completed.id)].slice(0, 100))
+    setSearchResults(current => [completed, ...current.filter(order => order.id !== completed.id)])
     setOrderItems(current => [...completedItems.map(item => ({ order_id: completed.id, product_name: String(item.name || 'Product'), category: String(item.category || advance.category || ''), quantity: Number(item.quantity || 1), line_total: Number(item.line_total || 0), is_manual: false })), ...current.filter(row => row.order_id !== completed.id)])
   }, [user?.id])
 
@@ -674,6 +675,13 @@ export default function Dashboard() {
       return true
     })
   }, [searchResults, billTypeFilter])
+  const historyPageSize = 50
+  const historyPageCount = Math.max(1, Math.ceil(filteredSearchResults.length / historyPageSize))
+  const safeHistoryPage = Math.min(historyPage, historyPageCount - 1)
+  const visibleHistoryResults = filteredSearchResults.slice(
+    safeHistoryPage * historyPageSize,
+    (safeHistoryPage + 1) * historyPageSize,
+  )
 
   // Load dashboard data
   const loadData = useCallback(async () => {
@@ -696,7 +704,7 @@ export default function Dashboard() {
       const mappedOrders = (oRes.data || []).map(r => toDashboardOrder(r as Record<string, unknown>))
       setCats((cRes.data || []) as Category[])
       setOrders(mappedOrders)
-      setSearchResults(mappedOrders.filter(o => normalizeOrderType(o.order_type) !== 'online_request').slice(0, 100))
+      setSearchResults(mappedOrders.filter(o => normalizeOrderType(o.order_type) !== 'online_request'))
       setCoupons((couponRes.data || []) as DashboardCoupon[])
 
       const orderIds = mappedOrders.map(o => o.id).filter(Boolean)
@@ -1042,6 +1050,7 @@ export default function Dashboard() {
   // Order search - POS bills only (online_request excluded)
   const runSearch = async (e?: FormEvent) => {
     e?.preventDefault()
+    setHistoryPage(0)
     setSearchLoading(true)
     try {
       const invInput = search.invoiceNo.trim()
@@ -1053,7 +1062,7 @@ export default function Dashboard() {
         .select('id, invoice_no, customer_name, phone, address, created_at, total, status, order_mode, order_type, items, coupon_code, discount_amount, manual_discount_amount, delivery_charge, total_gst, gst_amount, payment_mode, payment_method, invoice_pdf_url, remarks, reference_number')
         .neq('order_type', 'online_request')
         .order('created_at', { ascending: false })
-        .limit(hasQuery ? 1000 : 500)
+        .limit(1000)
 
       if (invInput) {
         const digitsOnly = invInput.replace(/\D/g, '')
@@ -1082,10 +1091,6 @@ export default function Dashboard() {
         if (search.dateFrom) q = q.gte('created_at', `${search.dateFrom}T00:00:00`)
         if (search.dateTo)   q = q.lte('created_at', `${search.dateTo}T23:59:59`)
       }
-
-      if (billTypeFilter === 'manual')       q = q.eq('order_type', 'manual_sale')
-      else if (billTypeFilter === 'offline') q = q.eq('order_type', 'pos_sale').eq('order_mode', 'offline')
-      else if (billTypeFilter === 'online')  q = q.eq('order_type', 'pos_sale').eq('order_mode', 'online')
 
       const { data, error } = await q
       if (error) throw error
@@ -2721,7 +2726,7 @@ export default function Dashboard() {
                   { v: 'online',  l: l('Online', 'ஆன்லைன்') },
                   { v: 'manual',  l: l('Manual', 'கைமுறை') },
                 ] as const).map(({ v, l }) => (
-                  <button key={v} type="button" onClick={() => setBillTypeFilter(v)}
+                  <button key={v} type="button" onClick={() => { setBillTypeFilter(v); setHistoryPage(0) }}
                     className={`min-h-[44px] px-3 py-1.5 rounded-xl text-[12px] font-black transition-colors ${billTypeFilter === v ? 'bg-[#111111] text-white shadow-sm' : 'bg-[#F9FAFB] text-[#374151] hover:bg-[#FDE2E9]/40'}`}>
                     {l}
                   </button>
@@ -2769,7 +2774,11 @@ export default function Dashboard() {
                 </div>
               </form>
               <div className="flex items-center justify-between mb-2">
-                <p className="text-[11px] font-semibold text-[#374151]">{filteredSearchResults.length} {l('result(s)', 'முடிவுகள்')}</p>
+                <p className="text-[11px] font-semibold text-[#374151]">
+                  {filteredSearchResults.length === 0
+                    ? `0 ${l('result(s)', 'முடிவுகள்')}`
+                    : `${l('Showing', 'காட்டுகிறது')} ${safeHistoryPage * historyPageSize + 1}–${Math.min((safeHistoryPage + 1) * historyPageSize, filteredSearchResults.length)} ${l('of', 'மொத்தம்')} ${filteredSearchResults.length} ${l('bill(s)', 'பில்கள்')}`}
+                </p>
                 {filteredSearchResults.length > 0 && (
                   <button onClick={() => exportCSV(filteredSearchResults)}
                     className="flex items-center gap-1 text-[11px] font-bold text-[#E8547C] hover:underline">
@@ -2778,7 +2787,7 @@ export default function Dashboard() {
                 )}
               </div>
               <div className="space-y-3 md:hidden">
-                {filteredSearchResults.slice(0, 50).map(o => {
+                {visibleHistoryResults.map(o => {
                   const billTypeLabel = normalizeOrderType(o.order_type) === 'manual_sale' ? 'MANUAL' : normalizeOrderMode(o.order_mode) === 'online' ? 'ONLINE' : 'OFFLINE'
                   const billTypeClass = normalizeOrderType(o.order_type) === 'manual_sale' ? 'bg-purple-50 text-purple-700' : normalizeOrderMode(o.order_mode) === 'online' ? 'bg-blue-50 text-blue-700' : 'bg-orange-50 text-orange-700'
                   return (
@@ -2867,7 +2876,7 @@ export default function Dashboard() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#FDE2E9]/30 bg-white">
-                    {filteredSearchResults.slice(0, 50).map(o => {
+                    {visibleHistoryResults.map(o => {
                       const billTypeLabel = normalizeOrderType(o.order_type) === 'manual_sale' ? 'MANUAL' : normalizeOrderMode(o.order_mode) === 'online' ? 'ONLINE' : 'OFFLINE'
                       const billTypeClass = normalizeOrderType(o.order_type) === 'manual_sale' ? 'bg-purple-50 text-purple-700' : normalizeOrderMode(o.order_mode) === 'online' ? 'bg-blue-50 text-blue-700' : 'bg-orange-50 text-orange-700'
                       return (
@@ -2959,6 +2968,31 @@ export default function Dashboard() {
                   </tbody>
                 </table>
               </div>
+              {filteredSearchResults.length > historyPageSize && (
+                <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-[11px] font-semibold text-[#6B7280]">
+                    {l('Page', 'பக்கம்')} {safeHistoryPage + 1} {l('of', 'மொத்தம்')} {historyPageCount}
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setHistoryPage(Math.max(0, safeHistoryPage - 1))}
+                      disabled={safeHistoryPage === 0}
+                      className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#FDE2E9]/60 px-3 text-[12px] font-bold text-[#374151] hover:bg-[#F9FAFB] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <ChevronLeft size={15} /> {l('Previous', 'முந்தையது')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHistoryPage(Math.min(historyPageCount - 1, safeHistoryPage + 1))}
+                      disabled={safeHistoryPage >= historyPageCount - 1}
+                      className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#FDE2E9]/60 px-3 text-[12px] font-bold text-[#374151] hover:bg-[#F9FAFB] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      {l('Next', 'அடுத்தது')} <ChevronRight size={15} />
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
